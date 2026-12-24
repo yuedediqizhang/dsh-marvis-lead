@@ -1,0 +1,36 @@
+{
+  "name": "@local/dsh-marvis-lead",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DSH Worker 主控 PTC 预设：DSH 只负责按能力与剩余额度拆分、选择 provider、派发与转达，不负责验收；当前 worker 为本机 Marvis，预留 WorkBuddy/豆包/千问/zcode 等扩展。",
+  "type": "module",
+  "main": "./guard.js",
+  "exports": {
+    ".": "./guard.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "guard.js",
+    "providers.js",
+    "skills",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.3"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-agent-preset",
+    "ptc",
+    "marvis",
+    "orchestration"
+  ],
+  "license": "MIT"
+}
