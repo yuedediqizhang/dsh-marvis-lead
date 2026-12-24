@@ -1,17 +1,17 @@
 /**
- * marvis-lead-tools guard.
+ * marvis-lead-tools guard (Marvis 插件隔离).
  *
  * The PTC root exposes every inherited host tool as an SDK binding. This Host
- * plugin narrows the inherited surface for Agents composed under the
- * `marvis-lead` preset so that the only inherited tools are the six Marvis
- * bridge tools; the preset's own tools (run_code, fs, terminal, web, todo,
- * skills, etc.) stay available because a scope's own registrations are exempt
- * from the mask.
+ * plugin keeps the worker bridge tools (currently the six Marvis tools) callable
+ * only for Agents composed under the `marvis-lead` preset:
+ * - lead Agent: restrict the inherited surface to preset tools + provider tools;
+ * - every other Agent: deny only the provider bridge tools, leaving all other
+ *   normal tools available.
  *
- * If the Marvis switch is OFF, the bridge tools are not registered yet and
- * `tools.restrict({ allow })` rejects unknown names. In that case the guard
- * retries when the tool registry changes; meanwhile the preset stays usable
- * (and the persona tells the model to ask the user to turn the bridge on).
+ * A scope's own registrations are exempt from its restrictions, so the preset's
+ * own tools stay visible. If the Marvis switch is OFF, the provider tools are not
+ * registered yet; `restrict({ allow })` rejects unknown names, so the guard
+ * retries allow-list application when the tool registry changes.
  */
 export const name = 'marvis-lead-guard';
 export const inject = ['tools', 'agents', 'agentPresets'];
@@ -19,9 +19,10 @@ export const inject = ['tools', 'agents', 'agentPresets'];
 const PRESET_ID = 'marvis-lead';
 import { activeProviderToolNames } from './providers.js';
 
-// Inherited tools this preset keeps visible in the PTC SDK:
-// - every tool contributed by an enabled worker provider (currently Marvis);
-// - preset tools mounted by cordis.patch.yml (Windows preset: no bash).
+// Tools contributed by enabled worker providers (currently Marvis).
+const PROVIDER_TOOLS = activeProviderToolNames();
+
+// Preset tools mounted by cordis.patch.yml (Windows preset: no bash).
 const PRESET_TOOLS = [
   'apply_patch',
   'ask_user_question',
@@ -47,7 +48,7 @@ const PRESET_TOOLS = [
   'web_search',
   'write',
 ];
-const ALLOWED_TOOLS = [...new Set([...PRESET_TOOLS, ...activeProviderToolNames()])].sort();
+const ALLOWED_TOOLS = [...new Set([...PRESET_TOOLS, ...PROVIDER_TOOLS])].sort();
 
 export function apply(ctx) {
   /** @type {Map<object, () => void>} */
@@ -66,34 +67,35 @@ export function apply(ctx) {
     }
   };
 
-  const ensure = (agent) => {
-    if (masks.has(agent) || pending.has(agent) || !isLead(agent)) return;
+  const applyMask = (agent, kind) => {
     pending.add(agent);
     try {
-      const dispose = agent.ctx.tools.restrict({ allow: ALLOWED_TOOLS });
-      masks.set(agent, dispose);
+      const filter = kind === 'allow'
+        ? { allow: ALLOWED_TOOLS }
+        : { deny: PROVIDER_TOOLS };
+      const dispose = agent.ctx.tools.restrict(filter);
+      masks.set(agent, { dispose, kind });
       warnings.delete(agent);
     } catch (error) {
-      // Expected while the Marvis bridge is OFF (tools not registered yet).
       const message = String((error && error.message) || error);
       if (warnings.get(agent) !== message) {
         warnings.set(agent, message);
-        console.warn('[marvis-lead-guard] 暂未应用 Marvis 工具过滤：' + message);
+        console.warn('[marvis-lead-guard] 暂未应用工具隔离：' + message);
       }
     } finally {
       pending.delete(agent);
     }
   };
 
-  const release = (agent) => {
-    const dispose = masks.get(agent);
+  const release = (agent, clearWarning = true) => {
+    const entry = masks.get(agent);
     masks.delete(agent);
-    warnings.delete(agent);
-    if (typeof dispose === 'function') {
+    if (clearWarning) warnings.delete(agent);
+    if (entry && typeof entry.dispose === 'function') {
       try {
-        dispose();
+        entry.dispose();
       } catch (error) {
-        console.warn('[marvis-lead-guard] 解除工具过滤失败：' + String((error && error.message) || error));
+        console.warn('[marvis-lead-guard] 解除工具隔离失败：' + String((error && error.message) || error));
       }
     }
   };
@@ -106,12 +108,15 @@ export function apply(ctx) {
       return;
     }
     for (const agent of agents) {
-      if (isLead(agent)) ensure(agent);
-      else if (masks.has(agent) || warnings.has(agent)) release(agent);
+      const kind = isLead(agent) ? 'allow' : 'deny';
+      const current = masks.get(agent);
+      if (current && current.kind === kind) continue;
+      release(agent, false);
+      applyMask(agent, kind);
     }
   };
 
-  ctx.on('agent/created', ({ agent }) => { ensure(agent); }, { global: true });
+  ctx.on('agent/created', () => { refresh(); }, { global: true });
   ctx.on('agent/disposed', ({ agent }) => { release(agent); }, { global: true });
   ctx.on('agent-preset/selected', () => { refresh(); }, { global: true });
   ctx.on('tools/change', refresh, { global: true });

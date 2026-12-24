@@ -66,19 +66,21 @@ function makeHarness() {
   };
 }
 
-// 1. Existing lead agent gets the allow-list mask; other agents do not.
+// 1. Lead gets allow-list; every other preset gets a deny-only Marvis mask.
 {
   const h = makeHarness();
   const lead = h.addAgent('marvis-lead');
   const other = h.addAgent('ptc');
   apply(h.ctx);
-  assert.equal(h.restrictions.length, 1);
+  assert.equal(h.restrictions.length, 2);
   assert.deepEqual([...h.restrictions[0].filter.allow].sort(), [...MARVIS].sort());
   assert.equal(h.restrictions[0].agent, lead);
-  assert.ok(!h.restrictions.some((r) => r.agent === other));
+  assert.deepEqual([...h.restrictions[1].filter.deny].sort(), activeProviderToolNames());
+  assert.equal(h.restrictions[1].agent, other);
+  assert.equal(h.restrictions[1].filter.allow, undefined, 'other agents keep their normal tools');
   // A tools/change refresh must not stack a second mask.
   h.emit('tools/change');
-  assert.equal(h.restrictions.length, 1);
+  assert.equal(h.restrictions.length, 2);
   // Disposing the agent releases its mask.
   h.emit('agent/disposed', { agent: lead });
   assert.equal(h.restrictions[0].disposed, true);
@@ -101,7 +103,7 @@ function makeHarness() {
   lead.preset = 'marvis-lead';
   lead.ctx.preset = 'marvis-lead';
   h.emit('agent-preset/selected', 's1', 'marvis-lead');
-  assert.equal(h.restrictions.length, 2);
+  assert.equal(h.restrictions.length, 3);
   h.disposeAll();
   assert.equal(h.restrictions.every((r) => r.disposed), true);
 }

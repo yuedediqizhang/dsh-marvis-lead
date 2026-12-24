@@ -87,7 +87,7 @@ Marvis 未带调试端口运行时，主控会先调 `marvis_launch`；若已普
 |---|---|
 | `package.json` | bundle 清单（主控插件包） |
 | `cordis.patch.yml` | 同时插入 `preset-marvis-lead` 预设与 `marvis-lead-guard` 守卫：persona、PTC 注册表、工具面、技能目录 |
-| `guard.js` | Host 守卫：仅对本预设 Agent 应用继承工具 allow-list（预设工具 + 所有启用 provider 的桥接工具），Marvis 开关关闭时自动重试 |
+| `guard.js` | Host 守卫：Marvis 插件工具只在「Worker 主控（PTC）」预设的 SDK 中可用；其他预设/普通 Agent 只 deny 这六个 Marvis 工具，其余工具保持正常 |
 | `providers.js` | worker provider 注册表：能力、工具名、额度策略、provider 选择函数 |
 | `skills\marvis-lead\SKILL.md` | 作业手册：准备卡/执行令/返工单、provider 额度路由、run_code 轮询、P1-GATE、故障处理 |
 | `test\guard.test.mjs` | 守卫与 provider 选择离线测试（`node test/guard.test.mjs`） |
